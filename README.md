@@ -11,7 +11,7 @@ repository and imports gothic as a normal Go module.
 
 ```
 cmd/todomvc/   entrypoint and HTTP server
-src/           .gth app and component sources, plus the generator directive
+src/           plain Go app and component sources
 Makefile       generate, run, test, and build shortcuts
 ```
 
@@ -36,8 +36,8 @@ DOM event -> Msg -> Update -> (new Model, optional Cmd) -> render
 - `Msg` is an event value such as `AddClicked` or `TodosLoaded`.
 - `Update` returns the next model and an optional command.
 - `Cmd` performs async work, usually a procedure call, and returns a `Msg`.
-- `view` renders the model. Go uses it for the first paint, and the generator
-  compiles it to JavaScript for the browser.
+- `App` and component functions render the model. Go uses them for the first
+  paint, and the generator compiles them to JavaScript for the browser.
 - Procedures are Go methods on the server, declared as an interface in the
   app file. The generator creates client stubs and the server registration.
 
@@ -51,7 +51,7 @@ afterwards and sends its result back as another message.
 | --- | --- |
 | `useState` and `setState` | fields on `Model`, changed in `Update` |
 | event handler closure | a `Msg` value passed to `onclick` and similar attributes |
-| component and props | `view` function and its parameters, inlined at compile time |
+| component and props | Go view function and props struct, inlined at compile time |
 | `useEffect` | `Cmd` |
 | virtual DOM diff | compiled bindings that patch existing DOM nodes |
 | context or prop drilling | plain fields on the shared `Model` |
@@ -64,14 +64,12 @@ The biggest difference is event handling. React takes a function:
 
 gothic takes a message value:
 
-```gothic
-<button onclick={ IncrementClicked{} }>+</button>
+```go
+html.Button(html.Attrs{html.OnClick(IncrementClicked{})}, html.Static("+"))
 ```
 
 The generator wires the listener to dispatch that message. When the event needs
-data, build it into the message, for example `ToggleClicked{ID: todo.ID}`. Use
-`event.target` only for values that exist solely at event time, such as the text
-in an input.
+data, build it in a handler closure, for example `html.OnChange(func(e gothic.Event) gothic.Msg { return ToggleClicked{ID: todo.ID} })`. Use `e.TargetValue()` only for values that exist solely at event time, such as the text in an input.
 
 ### Rendering
 
@@ -87,8 +85,8 @@ identity across reorders and filter changes.
 
 ### Where to look
 
-1. `src/app.gth`: the model, messages, procedures, update loop, and root view.
-2. `src/todo_item.gth`: a stateless component and keyed list usage.
+1. `src/app.go`: the model, messages, procedures, update loop, and root view.
+2. `src/todo_item.go`: a pure component and keyed list usage.
 3. `cmd/todomvc/main.go`: persistence, procedure implementations, and SSR.
 
 ## Run

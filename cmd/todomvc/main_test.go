@@ -15,6 +15,32 @@ import (
 	app "github.com/metruzanca/gothic-todomvc/src"
 )
 
+func newTestServer(t *testing.T, st *store) *httptest.Server {
+	t.Helper()
+	reg := &registrar{}
+	app.RegisterProcedures(reg, procedures{store: st})
+	state := gothic.NewAppFunc(func(r *http.Request) app.Model {
+		data, err := st.list(r.Context())
+		model := app.NewModel(data)
+		if err != nil {
+			model.Failure = err.Error()
+		}
+		return model
+	})
+	mux := http.NewServeMux()
+	mux.Handle("GET /_gothic/{path...}", gothic.Assets())
+	mux.Handle("POST /_gothic/rpc/{name}", gothic.RPC(reg.procedures))
+	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		_, _ = w.Write(styleCSS)
+	})
+	mux.Handle("GET /{path...}", gothic.PageHandler(state, gothic.Document{
+		Title:  "Gothic TodoMVC",
+		Styles: []string{"/style.css"},
+	}))
+	return httptest.NewServer(mux)
+}
+
 func TestTodoApp(t *testing.T) {
 	ctx := context.Background()
 	st, err := openStore(":memory:")
@@ -30,10 +56,7 @@ func TestTodoApp(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := gothic.NewServer()
-	app.RegisterProcedures(s, procedures{store: st})
-	mountApp(s, st)
-	ts := httptest.NewServer(s)
+	ts := newTestServer(t, st)
 	defer ts.Close()
 
 	res, err := http.Get(ts.URL + "/")
@@ -48,9 +71,8 @@ func TestTodoApp(t *testing.T) {
 		`class="todoapp"`,
 		`"Todos":[{"ID":1,"Title":"write tests","Completed":false},{"ID":2,"Title":"ship it","Completed":false}]`,
 		`data-gothic-key="1"`,
-		`data-gothic-attr-2="checked"`,
-		`data-gothic-class-2="completed"`,
-		`data-gothic-focus="0"`,
+		`data-gothic-attr-1="checked"`,
+		`data-gothic-class-0="completed"`,
 		`class="new-todo"`,
 		`data-gothic-on="0 1"`,
 	} {
@@ -73,22 +95,22 @@ func TestTodoApp(t *testing.T) {
 		t.Fatalf("css response is not TodoMVC CSS")
 	}
 
-	res, err = http.Get(ts.URL + "/_gothic/modules/app_gothic.js")
+	res, err = http.Get(ts.URL + gothic.ModuleURL("/_gothic/modules/app_gothic.js"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	js, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	for _, want := range []string{
-		`import { attr, classToggle, focus, list, on, readState, rpc, text }`,
-		`window.addEventListener("hashchange"`,
-		`{tag: "HashChanged", Hash: window.location.hash}`,
-		`list(root, "0", (todo, __i0) => {`,
-		`(todo, __i0) => String(todo.ID)`,
+		`import { attr, classToggle, entries, focus, ifBlock, len, list, on, px, readState, scroll, rpc, routeParams, routeBuild, visitClick, text, virtualRowsWindow, virtualVariableWindow, virtualWindow, mergeDevState, readDevState, writeDevState }`,
+		`window.addEventListener("popstate"`,
+		`{tag: "LocationChanged", Path: window.location.pathname, Query: window.location.search, Hash: window.location.hash}`,
+		`list(root, "0", (todo, i) => {`,
+		`(todo, i) => String(todo.ID)`,
 		`event.key === "Enter"`,
 		`event.key === "Escape"`,
 		`await AddTodo(title)`,
-		`await SetTodoTitle(id, title)`,
+		`await SetTodoTitle({tag: "SetTodoTitleArgs", ID: id, Title: title})`,
 		`await ToggleTodo(id)`,
 		`await SetAllCompleted(checked)`,
 	} {
@@ -103,7 +125,7 @@ func TestTodoApp(t *testing.T) {
 		t.Fatalf("after add: %#v", data)
 	}
 
-	postRPC(t, ts.URL, "SetTodoTitle", `[1,"updated title"]`)
+	postRPC(t, ts.URL, "SetTodoTitle", `[{"ID":1,"Title":"updated title"}]`)
 	data = mustList(t, ts.URL)
 	if data.Todos[0].Title != "updated title" {
 		t.Fatalf("after title edit: %#v", data.Todos[0])

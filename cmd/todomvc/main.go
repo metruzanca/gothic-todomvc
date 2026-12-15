@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	_ "embed"
@@ -22,10 +21,10 @@ var styleCSS []byte
 // This file is the server side of the app. It has three jobs:
 //
 //  1. Persist todos in SQLite.
-//  2. Implement the procedures declared in src/app.gth.
+//  2. Implement the procedures declared in src/app.go.
 //  3. Serve the first HTML paint, including the initial model.
 //
-// The UI code lives in src/app.gth, and its comments start the tour. The
+// The UI code lives in src/app.go, and its comments start the tour. The
 // wiring here assumes that file.
 
 // store is a thin SQLite wrapper. There is no auth and one shared list, which
@@ -145,7 +144,7 @@ func (s *store) clearCompleted(ctx context.Context) error {
 	return err
 }
 
-// procedures implements the Procedures interface declared in src/app.gth. The
+// procedures implements the Procedures interface declared in src/app.go. The
 // generator produced RegisterProcedures, which adapts these methods to JSON
 // RPC: arguments are decoded, context comes from the request, and a returned
 // error becomes an RPC error.
@@ -165,8 +164,8 @@ func (p procedures) AddTodo(ctx context.Context, title string) error {
 	return p.store.add(ctx, title)
 }
 
-func (p procedures) SetTodoTitle(ctx context.Context, id int64, title string) error {
-	return p.store.setTitle(ctx, id, title)
+func (p procedures) SetTodoTitle(ctx context.Context, args app.SetTodoTitleArgs) error {
+	return p.store.setTitle(ctx, args.ID, args.Title)
 }
 
 func (p procedures) ToggleTodo(ctx context.Context, id int64) error {
@@ -185,6 +184,14 @@ func (p procedures) ClearCompleted(ctx context.Context) error {
 	return p.store.clearCompleted(ctx)
 }
 
+type registrar struct {
+	procedures []gothic.Procedure
+}
+
+func (r *registrar) RegisterProcedure(p gothic.Procedure) {
+	r.procedures = append(r.procedures, p)
+}
+
 func main() {
 	path := os.Getenv("DB_PATH")
 	if path == "" {
@@ -201,46 +208,26 @@ func main() {
 		addr = ":" + port
 	}
 
-	s := gothic.NewServer()
-	// RegisterProcedures mounts one POST route per procedure under
-	// /_gothic/rpc/. This single call connects the interface in src/app.gth to
-	// the implementation above.
-	app.RegisterProcedures(s, procedures{store: st})
-	mountApp(s, st)
-	log.Fatal(s.ListenAndServe(addr))
-}
-
-// mountApp serves the page. It does not use Server.MountApp because the initial
-// model depends on the database: the page must render with the current todos so
-// the first paint is useful before JavaScript runs.
-//
-// The generated App view writes the markup and appends two things:
-//
-//   - a script tag containing the initial model as JSON
-//   - a module script that loads the generated client code
-//
-// The client runtime reads that JSON, adopts the server-rendered DOM instead of
-// recreating it, binds the event handlers, and starts the Update/render loop.
-func mountApp(s *gothic.Server, st *store) {
-	s.Get("/style.css", func(w http.ResponseWriter, r *http.Request) {
+	reg := &registrar{}
+	app.RegisterProcedures(reg, procedures{store: st})
+	appState := gothic.NewAppFunc(func(r *http.Request) app.Model {
+		data, err := st.list(r.Context())
+		model := app.NewModel(data)
+		if err != nil {
+			model.Failure = err.Error()
+		}
+		return model
+	})
+	mux := http.NewServeMux()
+	mux.Handle("GET /_gothic/{path...}", gothic.Assets())
+	mux.Handle("POST /_gothic/rpc/{name}", gothic.RPC(reg.procedures))
+	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		_, _ = w.Write(styleCSS)
 	})
-	s.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		// Build the initial model from server truth, then render the full page.
-		data, err := st.list(r.Context())
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		var page bytes.Buffer
-		page.WriteString(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gothic TodoMVC</title><link rel="stylesheet" href="/style.css"></head><body>`)
-		if err := gothic.NewApp(app.NewModel(data)).RenderTo(r.Context(), &page); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		page.WriteString(`</body></html>`)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(page.Bytes())
-	})
+	mux.Handle("GET /{path...}", gothic.PageHandler(appState, gothic.Document{
+		Title:  "Gothic TodoMVC",
+		Styles: []string{"/style.css"},
+	}))
+	log.Fatal(http.ListenAndServe(addr, mux))
 }
