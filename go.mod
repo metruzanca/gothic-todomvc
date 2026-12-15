@@ -3,7 +3,7 @@ module github.com/metruzanca/gothic-todomvc
 go 1.26.0
 
 require (
-	github.com/metruzanca/gothic v0.2.1-0.20261030004642-5adc9029188d
+	github.com/metruzanca/gothic v0.6.0
 	modernc.org/sqlite v1.61.0
 )
 

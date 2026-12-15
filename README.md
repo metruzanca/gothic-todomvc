@@ -115,9 +115,7 @@ make test
 
 ## Dependency
 
-The app pins a gothic pseudo-version from the current core `main` branch because
-the latest features are not tagged yet. When the next core release is tagged,
-update the requirement to that release.
+The app pins the released gothic core version in `go.mod`.
 
 ## What it shows
 
