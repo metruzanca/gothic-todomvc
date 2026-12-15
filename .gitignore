@@ -5,3 +5,7 @@ todo.db-*
 /gothic-todomvc
 /src/*_gothic.go
 /src/*_gothic.js
+
+# local multi-repo workspace
+go.work
+go.work.sum

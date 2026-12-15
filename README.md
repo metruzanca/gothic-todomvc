@@ -1,6 +1,26 @@
-# Gothic TodoMVC
+# gothic TodoMVC
 
-https://gothic-todomvc-production.up.railway.app
+A standalone copy of the gothic TodoMVC example. It lives outside the core gothic
+repository and imports gothic as a normal Go module.
+
+## Live demo
+
+<https://gothic-todomvc-production.up.railway.app>
+
+## Structure
+
+```
+cmd/todomvc/   entrypoint and HTTP server
+src/           plain Go app and component sources
+Makefile       generate, run, test, and build shortcuts
+```
+
+Generated Go and JavaScript files are not committed. Run the generator before
+building or testing:
+
+```sh
+go generate ./src
+```
 
 ## How it fits together
 
@@ -16,8 +36,8 @@ DOM event -> Msg -> Update -> (new Model, optional Cmd) -> render
 - `Msg` is an event value such as `AddClicked` or `TodosLoaded`.
 - `Update` returns the next model and an optional command.
 - `Cmd` performs async work, usually a procedure call, and returns a `Msg`.
-- `view` renders the model. Go uses it for the first paint, and the generator
-  compiles it to JavaScript for the browser.
+- `App` and component functions render the model. Go uses them for the first
+  paint, and the generator compiles them to JavaScript for the browser.
 - Procedures are Go methods on the server, declared as an interface in the
   app file. The generator creates client stubs and the server registration.
 
@@ -31,7 +51,7 @@ afterwards and sends its result back as another message.
 | --- | --- |
 | `useState` and `setState` | fields on `Model`, changed in `Update` |
 | event handler closure | a `Msg` value passed to `onclick` and similar attributes |
-| component and props | `view` function and its parameters, inlined at compile time |
+| component and props | Go view function and props struct, inlined at compile time |
 | `useEffect` | `Cmd` |
 | virtual DOM diff | compiled bindings that patch existing DOM nodes |
 | context or prop drilling | plain fields on the shared `Model` |
@@ -44,14 +64,12 @@ The biggest difference is event handling. React takes a function:
 
 gothic takes a message value:
 
-```gothic
-<button onclick={ IncrementClicked{} }>+</button>
+```go
+html.Button(html.Attrs{html.OnClick(IncrementClicked{})}, html.Static("+"))
 ```
 
 The generator wires the listener to dispatch that message. When the event needs
-data, build it into the message, for example `ToggleClicked{ID: todo.ID}`. Use
-`event.target` only for values that exist solely at event time, such as the text
-in an input.
+data, build it in a handler closure, for example `html.OnChange(func(e gothic.Event) gothic.Msg { return ToggleClicked{ID: todo.ID} })`. Use `e.TargetValue()` only for values that exist solely at event time, such as the text in an input.
 
 ### Rendering
 
@@ -67,8 +85,8 @@ identity across reorders and filter changes.
 
 ### Where to look
 
-1. `src/app.gth`: the model, messages, procedures, update loop, and root view.
-2. `src/todo_item.gth`: a stateless component and keyed list usage.
+1. `src/app.go`: the model, messages, procedures, update loop, and root view.
+2. `src/todo_item.go`: a pure component and keyed list usage.
 3. `cmd/todomvc/main.go`: persistence, procedure implementations, and SSR.
 
 ## Run
@@ -84,10 +102,16 @@ go generate ./src
 go run ./cmd/todomvc
 ```
 
-Open <http://localhost:8080>.
+Open <http://localhost:8080>. Set `PORT` to change the port.
 
 The app uses an in-memory SQLite database by default. Set
 `DB_PATH=/path/to/todo.db` to use a file.
+
+## Verify
+
+```sh
+make test
+```
 
 ## Dependency
 
