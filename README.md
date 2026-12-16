@@ -1,3 +1,6 @@
+> **Archived:** This example moved into the main gothic repository at
+> <https://github.com/metruzanca/gothic/tree/main/examples/todomvc>.
+
 # gothic TodoMVC
 
 A standalone copy of the gothic TodoMVC example. It lives outside the core gothic
