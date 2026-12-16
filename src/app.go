@@ -230,11 +230,8 @@ func loadTodos() gothic.Msg {
 	return TodosLoaded{Data: data}
 }
 
-func (m Model) View() gothic.Component {
-	return App(m)
-}
 
-func App(model Model) gothic.Component {
+func (model Model) View() gothic.Component {
 	return html.Section(
 		html.Attrs{html.Class("todoapp")},
 		html.Header(
